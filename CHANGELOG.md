@@ -1,6 +1,6 @@
 # Changelog
 
-## v2.0.0 (unreleased)
+## v2.0.0 (2026-11-29)
 
 **Breaking release.** The module path is now `github.com/callbk/finlight-client-go/v2`, and v2.0.0
 speaks only the finlight API v3 (REST `/v3`, WebSocket `payloadVersion` 3, v3 webhooks). Code written for
@@ -8,10 +8,6 @@ v1 does not compile unchanged. To stay on v1 (API v2), keep importing `github.co
 Migration guide: https://docs.finlight.me/migration/v2-to-v3
 
 Contract kit: 3.0.0-rc.6.
-
-<!-- Maintainers: tag this release only after the API v3 server with source types and lookup
-credits (contract 3.0.0-rc.5/rc.6: sourceTypes, excludeSourceTypes, source.type; 1 credit per lookup
-request, 304 and errors included) is deployed to prod. -->
 
 ### Removed
 
