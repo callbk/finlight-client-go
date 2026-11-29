@@ -441,6 +441,8 @@ func TestLocalValidation(t *testing.T) {
 	_, checks["get"] = c.Articles.Get(ctx, "", nil)
 	_, checks["getByLink"] = c.Articles.GetByLink(ctx, "", nil)
 	_, checks["q"] = c.Companies.Search(ctx, CompanySearchParams{Q: strings.Repeat("x", 201)})
+	_, checks["q-empty"] = c.Companies.Search(ctx, CompanySearchParams{})
+	_, checks["q-blank"] = c.Companies.Search(ctx, CompanySearchParams{Q: " \t\n"}) // the server trims q
 	_, checks["mic"] = c.Companies.Search(ctx, CompanySearchParams{Q: "x", MIC: strings.Repeat("x", 33)})
 	_, checks["ids"] = c.Companies.GetMany(ctx, make([]int64, 11))
 	_, checks["ids-empty"] = c.Companies.GetMany(ctx, nil)
