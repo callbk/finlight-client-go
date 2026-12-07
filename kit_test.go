@@ -69,8 +69,8 @@ func conformance(id string, fn func(t *testing.T)) bool {
 // TestConformance checks them the same way.
 func TestConformance(t *testing.T) {
 	cases := kitCases(t)
-	if len(cases) != 106 {
-		t.Fatalf("conformance.md lists %d cases, want 106", len(cases))
+	if len(cases) != 111 {
+		t.Fatalf("conformance.md lists %d cases, want 111", len(cases))
 	}
 	seen := map[string]bool{}
 	for _, c := range cases {
@@ -146,7 +146,7 @@ func TestKitManifest(t *testing.T) {
 		t.Fatalf("vendored kit does not match MANIFEST:\n%s", strings.Join(problems, "\n"))
 	}
 	v, _ := os.ReadFile(filepath.Join(kitDir, "CONTRACT_VERSION"))
-	if strings.TrimSpace(string(v)) != "3.0.0-rc.6" {
+	if strings.TrimSpace(string(v)) != "3.1.0-rc.2" {
 		t.Fatalf("CONTRACT_VERSION = %q", v)
 	}
 }

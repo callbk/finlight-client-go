@@ -23,10 +23,20 @@ const (
 	frameOther
 )
 
+// frameMeta is the envelope metadata of an article frame. A key that is missing
+// or has another type stays nil: the decoder never fails on it.
+type frameMeta struct {
+	EventID        *string
+	OccurredAt     *string
+	PayloadVersion *int
+	ChangedFields  []string
+}
+
 type frame struct {
 	kind      frameKind
 	event     StreamEventName
 	article   *Article
+	meta      frameMeta
 	dataRaw   json.RawMessage
 	admitted  AdmittedInfo
 	preempted *PreemptedError
@@ -79,6 +89,7 @@ func decodeV3(f *frame, o jsonObject) {
 		}
 		f.kind = frameArticle
 		f.article = a
+		f.meta = metaFrom(o)
 	case StreamEventNameConnectionAdmitted:
 		f.kind = frameAdmitted
 		if d, err := parseObject(f.dataRaw, "data"); err == nil {
@@ -106,6 +117,20 @@ func decodeV3(f *frame, o jsonObject) {
 	default:
 		f.kind = frameOther
 	}
+}
+
+func metaFrom(o jsonObject) frameMeta {
+	var m frameMeta
+	m.EventID, _ = o.optString("", "eventId")
+	m.OccurredAt, _ = o.optString("", "occurredAt")
+	if n, err := o.optInt64("", "payloadVersion"); err == nil && n != nil {
+		v := int(*n)
+		m.PayloadVersion = &v
+	}
+	if list, err := o.stringList("", "changedFields"); err == nil && o["changedFields"] != nil && !isJSONNull(o["changedFields"]) {
+		m.ChangedFields = list
+	}
+	return m
 }
 
 func decodeV2Control(f *frame, o jsonObject, action string) {

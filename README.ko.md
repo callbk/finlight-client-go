@@ -169,7 +169,7 @@ sources, err := client.Sources.List(ctx)
 includeUpdates := true
 s, err := client.Stream(ctx, finlight.StreamParams{
 	Query:          "ticker:NVDA",
-	Language:       "en",
+	Languages:      []string{"en"},
 	Include:        []finlight.IncludeBlock{finlight.IncludeBlockCompanies, finlight.IncludeBlockEvents},
 	IncludeUpdates: &includeUpdates,
 }, &finlight.StreamOptions{
@@ -194,12 +194,20 @@ for ev, err := range s.Events() {
   content, sentiment, companies, events도 없습니다.
 - `SourceTypes`와 `ExcludeSourceTypes`는 검색과 마찬가지로 두 스트림을 소스 유형으로 거릅니다. 알 수 없는 값은
   치명적인 `*APIError`(`APIKind`는 `validation_failed`, `AllowedValues` 포함)로 스트림을 끝냅니다.
+- `StreamParams`는 `SearchParams`와 같은 19개의 필터를 받습니다(`Languages`는 목록이며 `HasContent`가
+  `ExcludeEmptyContent`를 대체합니다). `RawStreamParams`는 보강이 필요 없는 6개만 받습니다: `Query`, `Sources`,
+  `ExcludeSources`, `SourceTypes`, `ExcludeSourceTypes`, `Languages`. 검색과 마찬가지로 nil 슬라이스나 포인터는
+  설정하지 않은 것이고 `false`, `0`, `[]`는 설정한 그대로 전송됩니다. 빈 `Languages`와 0에서 1을 벗어난
+  `MinRelevance`는 로컬에서 오류가 됩니다. `ClientNonce`는 선택 사항입니다: 설정하면 스트림의 모든 연결에서
+  전송되고, 설정하지 않으면 SDK가 연결마다 자체 값을 보냅니다.
+- 각 항목에는 프레임 메타데이터가 있습니다: `ev.EventID`, `ev.OccurredAt`, `ev.PayloadVersion`, 업데이트에서는
+  `ev.ChangedFields`. 프레임에 없으면 nil입니다.
 - `StreamOptions`의 훅: `OnAdmitted(AdmittedInfo)`, 첫 번째를 제외한 새 연결마다 `OnReconnect(ReconnectInfo)`,
   스트림을 끝내지 않는 문제에 대한 `OnError(finlight.Error)`, `OnQuotaWait(QuotaWaitInfo)`. 훅은 전용
   goroutine에서 순서대로 하나씩 실행되므로 느린 훅이 ping과 pong을 늦추지 않습니다. 루프와 공유하는 상태에는
   잠금이 필요합니다. 훅 안에서 `s.Close()`를 호출해도 됩니다. 훅 안의 panic은 복구되어 로그에 남으며 스트림을 멈추지 않습니다.
 - 스트림은 25초마다 ping을 보내고, 60초 동안 pong이 없으면 재연결하며, 115분 후 새 연결을 엽니다. 재연결할
-  때마다 같은 subscribe를 보내고 중복을 버립니다. 재연결 전 대기 시간은 연결이 기사나 pong을 전달할 때까지
+  때마다 같은 subscribe를 보내고 이 스트림에서 이미 본 `EventID`의 프레임을 버립니다(최근 `finlight.DedupeCacheSize`개, 즉 10,000개, 오래된 것부터 잊습니다. `eventId`가 없는 프레임은 그대로 전달됩니다). 두 스트림이 이 기억을 공유하는 일은 없습니다. 재연결 전 대기 시간은 연결이 기사나 pong을 전달할 때까지
   늘어납니다(1초에서 30초).
 - 자동으로 누락분을 채우지 않습니다. `ReconnectInfo.LastSeenAt`은 마지막으로 본 `availableAt`
   (raw: `firstSeenAt`)입니다. `Articles.SearchAll`에 `From: *info.LastSeenAt, OrderBy: finlight.OrderByAvailableAt`
@@ -331,7 +339,7 @@ client, err := finlight.NewClient(finlight.Config{
 | `DisableQuotaReconnect` | false | 월간 WebSocket 쿼터를 기다리지 않고 스트림 종료 |
 | `QuotaReconnectInterval` | 1시간 | 쿼터 재시도 간격 |
 | `SearchFailedThreshold` | 5 | `OnError` 전까지 연속 `SEARCH_FAILED` 횟수 |
-| `DedupeCacheSize` | 1000 | 스트림별로 기억하는 전달 수 |
+| `DedupeCacheSize` | 10000 | 스트림별로 기억하는 `eventId` 수. 최댓값이며, 더 큰 값은 경고와 함께 잘립니다. 음수는 끔 |
 | `MaxMessageBytes` | 32 MiB | 스트림 메시지 크기 상한(최소 16 MiB) |
 | `ConnectTimeout` | 30초 | WebSocket 핸드셰이크 |
 | `Logger` | 출력 없음 | `*slog.Logger` |

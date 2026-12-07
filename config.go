@@ -27,7 +27,6 @@ const (
 	defaultLongBackoff            = 60 * time.Second
 	defaultQuotaReconnectInterval = time.Hour
 	defaultSearchFailedThreshold  = 5
-	defaultDedupeCacheSize        = 1000
 	defaultMaxMessageBytes        = 32 << 20
 	defaultConnectTimeout         = 30 * time.Second
 )
@@ -86,7 +85,7 @@ type Config struct {
 	DisableQuotaReconnect  bool
 	QuotaReconnectInterval time.Duration // default 1 h
 	SearchFailedThreshold  int           // SEARCH_FAILED in a row before OnError, default 5
-	DedupeCacheSize        int           // default 1000
+	DedupeCacheSize        int           // eventIds remembered per stream: default and maximum 10000, negative turns the dedupe off
 	MaxMessageBytes        int64         // default 32 MiB, at least 16 MiB
 	ConnectTimeout         time.Duration // WebSocket handshake, default 30 s
 
@@ -173,8 +172,12 @@ func (c Config) withDefaults() (Config, error) {
 	if c.SearchFailedThreshold <= 0 {
 		c.SearchFailedThreshold = defaultSearchFailedThreshold
 	}
-	if c.DedupeCacheSize <= 0 {
-		c.DedupeCacheSize = defaultDedupeCacheSize
+	if c.DedupeCacheSize == 0 {
+		c.DedupeCacheSize = DedupeCacheSize
+	}
+	dedupeCapped := 0
+	if c.DedupeCacheSize > DedupeCacheSize {
+		dedupeCapped, c.DedupeCacheSize = c.DedupeCacheSize, DedupeCacheSize
 	}
 	if c.MaxMessageBytes <= 0 {
 		c.MaxMessageBytes = defaultMaxMessageBytes
@@ -186,6 +189,9 @@ func (c Config) withDefaults() (Config, error) {
 		c.Logger = slog.New(slog.DiscardHandler)
 	}
 	c.Logger = c.Logger.With(slog.String("logger", "finlight"))
+	if dedupeCapped > 0 {
+		c.Logger.Warn(fmt.Sprintf("finlight: DedupeCacheSize %d is above the maximum; using %d", dedupeCapped, DedupeCacheSize))
+	}
 	if c.Clock == nil {
 		c.Clock = systemClock{}
 	}

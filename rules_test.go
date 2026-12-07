@@ -30,12 +30,12 @@ func TestNoV2KeysInRequests(t *testing.T) {
 	keys := searchWireKeys(t)
 	sub, _ := StreamParams{
 		Query: "q", Sources: []string{"a"}, ExcludeSources: []string{"a"}, OptInSources: []string{"a"},
-		SourceTypes: []SourceType{"blog"}, ExcludeSourceTypes: []SourceType{"blog"}, Language: "en", Tickers: []string{"X"}, Countries: []string{"US"}, Categories: []string{"c"},
-		ExcludeEmptyContent: &yes, IncludeUpdates: &yes, Include: []IncludeBlock{IncludeBlockContent},
+		SourceTypes: []SourceType{"blog"}, ExcludeSourceTypes: []SourceType{"blog"}, Languages: []string{"en"}, Tickers: []string{"X"}, Countries: []string{"US"}, Categories: []string{"c"},
+		HasContent: &yes, IncludeUpdates: &yes, Include: []IncludeBlock{IncludeBlockContent},
 	}.subscribe()
 	rawSub, _ := RawStreamParams{
 		Query: "q", Sources: []string{"a"}, ExcludeSources: []string{"a"},
-		SourceTypes: []SourceType{"blog"}, ExcludeSourceTypes: []SourceType{"blog"}, Language: "en", IncludeUpdates: &yes,
+		SourceTypes: []SourceType{"blog"}, ExcludeSourceTypes: []SourceType{"blog"}, Languages: []string{"en"}, IncludeUpdates: &yes,
 	}.subscribe()
 	all := append([]string{}, keys...)
 	for k := range sub {
@@ -149,7 +149,7 @@ func TestConfigDefaultsAndURLs(t *testing.T) {
 		{cfg.RotationInterval, 115 * time.Minute}, {cfg.ReconnectBaseDelay, time.Second},
 		{cfg.ReconnectMaxDelay, 30 * time.Second}, {cfg.LongBackoff, 60 * time.Second},
 		{cfg.DisableQuotaReconnect, false}, {cfg.QuotaReconnectInterval, time.Hour},
-		{cfg.SearchFailedThreshold, 5}, {cfg.DedupeCacheSize, 1000},
+		{cfg.SearchFailedThreshold, 5}, {cfg.DedupeCacheSize, 10000},
 		{cfg.MaxMessageBytes, int64(32 << 20)}, {cfg.ConnectTimeout, 30 * time.Second},
 	}
 	for i, w := range want {

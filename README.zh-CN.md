@@ -168,7 +168,7 @@ sources, err := client.Sources.List(ctx)
 includeUpdates := true
 s, err := client.Stream(ctx, finlight.StreamParams{
 	Query:          "ticker:NVDA",
-	Language:       "en",
+	Languages:      []string{"en"},
 	Include:        []finlight.IncludeBlock{finlight.IncludeBlockCompanies, finlight.IncludeBlockEvents},
 	IncludeUpdates: &includeUpdates,
 }, &finlight.StreamOptions{
@@ -193,12 +193,18 @@ for ev, err := range s.Events() {
   没有 content、sentiment、companies 或 events。
 - `SourceTypes` 和 `ExcludeSourceTypes` 与搜索中一样，按来源类型过滤两种流。未知的值会以致命的
   `*APIError` 结束流（`APIKind` 为 `validation_failed`，并带有 `AllowedValues`）。
+- `StreamParams` 与 `SearchParams` 使用相同的 19 个过滤器（`Languages` 是列表，`HasContent` 取代
+  `ExcludeEmptyContent`）；`RawStreamParams` 只接受不需要富化的 6 个：`Query`、`Sources`、`ExcludeSources`、
+  `SourceTypes`、`ExcludeSourceTypes` 和 `Languages`。与搜索一样，nil 切片或指针表示未设置，`false`、`0` 和
+  `[]` 会按你设置的原样发送；空的 `Languages` 和超出 0 到 1 的 `MinRelevance` 会在本地报错。`ClientNonce`
+  可选：设置后会在流的每个连接上发送，否则 SDK 为每个连接发送自己的值。
+- 每个条目带有帧元数据：`ev.EventID`、`ev.OccurredAt`、`ev.PayloadVersion`，更新时还有 `ev.ChangedFields`。帧里没有时为 nil。
 - `StreamOptions` 中的钩子：`OnAdmitted(AdmittedInfo)`、除第一次外每次新连接后的
   `OnReconnect(ReconnectInfo)`、不会结束流的问题 `OnError(finlight.Error)`，以及
   `OnQuotaWait(QuotaWaitInfo)`。钩子在自己的 goroutine 上按顺序逐个运行：慢的钩子不会延误 ping 和 pong。
   与循环共享的状态需要加锁。钩子中可以调用 `s.Close()`。钩子中的 panic 会被恢复并记录，绝不会停止流。
 - 流每 25 秒发送一次 ping，60 秒内没有 pong 时重新连接，并在 115 分钟后建立新连接。每次重连后发送相同的
-  subscribe，并丢弃重复消息。重连前的等待会逐步增加（1 秒到 30 秒），直到某个连接送达文章或 pong。
+  subscribe，并丢弃本流已见过 `EventID` 的帧（最近的 `finlight.DedupeCacheSize` 个，即 10,000 个，最早的先丢弃；没有 `eventId` 的帧照常送达）。两个流从不共享这份记忆。重连前的等待会逐步增加（1 秒到 30 秒），直到某个连接送达文章或 pong。
 - 不会自动补数据。`ReconnectInfo.LastSeenAt` 是您看到的最新 `availableAt`（raw：`firstSeenAt`）。
   请用 `Articles.SearchAll` 并设置 `From: *info.LastSeenAt, OrderBy: finlight.OrderByAvailableAt`
   （raw：`OrderByFirstSeenAt`）补齐缺口。
@@ -327,7 +333,7 @@ client, err := finlight.NewClient(finlight.Config{
 | `DisableQuotaReconnect` | false | 不等待每月 WebSocket 配额，直接结束流 |
 | `QuotaReconnectInterval` | 1 小时 | 配额重试之间的等待 |
 | `SearchFailedThreshold` | 5 | 连续多少次 `SEARCH_FAILED` 后调用 `OnError` |
-| `DedupeCacheSize` | 1000 | 每个流记住的投递数 |
+| `DedupeCacheSize` | 10000 | 每个流记住的 `eventId` 数；这是上限，更大的值会被截断并给出警告；负数表示关闭 |
 | `MaxMessageBytes` | 32 MiB | 流消息的大小上限（至少 16 MiB） |
 | `ConnectTimeout` | 30 秒 | WebSocket 握手 |
 | `Logger` | 静默 | `*slog.Logger` |

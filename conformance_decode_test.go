@@ -337,11 +337,12 @@ var _ = conformance("D-06", func(t *testing.T) {
 
 var _ = conformance("D-07", func(t *testing.T) {
 	a, _ := decodeCase(t, "fixtures/decode/legacy-values.json")
-	if a.PublishedAt == nil || *a.PublishedAt != "1970-01-01T00:00:00.000Z" {
-		t.Fatalf("publishedAt = %v", a.PublishedAt)
+	// The kit no longer carries epoch 0: the index value is no publish date.
+	if a.PublishedAt != nil {
+		t.Fatalf("publishedAt = %v, want null", *a.PublishedAt)
 	}
-	if tm, ok := a.PublishedAtTime(); !ok || tm.Unix() != 0 {
-		t.Errorf("publishedAt parses to %v", tm)
+	if _, ok := a.PublishedAtTime(); ok {
+		t.Error("a null publishedAt must not parse")
 	}
 	if a.Summary != nil || a.FirstSeenAt != nil || a.RevisedAt != nil || a.AvailableAt != nil {
 		t.Error("legacy nulls changed")
