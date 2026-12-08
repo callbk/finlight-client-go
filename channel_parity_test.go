@@ -99,7 +99,7 @@ func TestParamTypesShareTheFilterSet(t *testing.T) {
 	}
 }
 
-// Review Focus 4: raw has no enrichment filter and no include, and no param
+// Raw has no enrichment filter and no include, and no param
 // type has a v2 or REST-only name left. The key set is closed by the type, so
 // the user gets a compile error instead of a silent drop.
 func TestStreamParamsHaveNoRestOrV2Keys(t *testing.T) {
@@ -139,7 +139,7 @@ func subscribeOf(t *testing.T, p interface {
 	return m
 }
 
-// Review Focus 5: false, 0 and empty lists go on the wire as set; unset
+// False, 0 and empty lists go on the wire as set; unset
 // filters are absent. The comparison is exact.
 func TestSubscribeSendsExactlyWhatIsSet(t *testing.T) {
 	t.Run("enriched, set to false/0/empty", func(t *testing.T) {
@@ -350,7 +350,7 @@ func openStream(t *testing.T, c *Client, raw bool) (*Stream, *collector, *duplic
 	return s, col, dups
 }
 
-// Review Focus 1: the cache survives a reconnect. A frame seen before the
+// The cache survives a reconnect. A frame seen before the
 // reconnect is dropped as a replay; the next eventId of the same article passes.
 func TestDedupeSurvivesReconnect(t *testing.T) {
 	for _, raw := range []bool{false, true} {
@@ -386,7 +386,7 @@ func TestDedupeSurvivesReconnect(t *testing.T) {
 	}
 }
 
-// Review Focus 2: two streams of one client never share a cache.
+// Two streams of one client never share a cache.
 func TestParallelStreamsDoNotShareTheCache(t *testing.T) {
 	ws := newWSMock(t)
 	c := liveClient(t, ws, Config{})
@@ -415,7 +415,7 @@ func TestParallelStreamsDoNotShareTheCache(t *testing.T) {
 	waitFor(t, "one item on each stream", func() bool { return col1.n() == 1 && col2.n() == 1 })
 }
 
-// Review Focus 3: the cache holds DedupeCacheSize ids, oldest out first.
+// The cache holds DedupeCacheSize ids, oldest out first.
 func TestDedupeCacheIsBounded(t *testing.T) {
 	if DedupeCacheSize != 10000 {
 		t.Fatalf("DedupeCacheSize = %d", DedupeCacheSize)
@@ -468,7 +468,12 @@ type recHandler struct{ add func(string) }
 
 func (h *recHandler) Enabled(_ context.Context, l slog.Level) bool { return l >= slog.LevelWarn }
 func (h *recHandler) Handle(_ context.Context, r slog.Record) error {
-	h.add(r.Message)
+	line := r.Message
+	r.Attrs(func(a slog.Attr) bool {
+		line += " " + a.String()
+		return true
+	})
+	h.add(line)
 	return nil
 }
 func (h *recHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
@@ -482,7 +487,8 @@ func TestDedupeCacheSizeConfig(t *testing.T) {
 			t.Errorf("size = %d", cfg.DedupeCacheSize)
 		}
 		w := warns()
-		if len(w) != 1 || !strings.Contains(w[0], "DedupeCacheSize 50000 is above the maximum; using 10000") {
+		want := "finlight: DedupeCacheSize is above the maximum; capped dedupeCacheSize=50000 max=10000"
+		if len(w) != 1 || w[0] != want {
 			t.Errorf("warnings = %q", w)
 		}
 	})

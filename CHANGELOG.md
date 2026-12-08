@@ -34,13 +34,14 @@ Contract kit: 3.1.0-rc.2.
 
 - Duplicate frames are dropped by `eventId` (it was a hash of event, article id and data): one cache per
   stream, kept across reconnects and rotations, never shared between streams, oldest out first. A frame
-  without an `eventId` is delivered without dedupe. The `onDuplicate` test hook reports the `eventId`.
+  without an `eventId` is delivered without dedupe. A dropped duplicate is logged at debug level
+  (`duplicate delivery dropped`, with `event` and `eventId`).
 - `Config.DedupeCacheSize` defaults to 10000 (was 1000) and is capped at 10000 with one warning in the log.
   A negative value turns the dedupe off (0 still means the default, as for every `Config` field).
 - `Languages: []string{}` and a `MinRelevance` outside 0 to 1 are rejected locally on `Stream` and
   `RawStream` too, as `Articles.Search` already did.
-- The `Issue` of a stream `FieldIssue` is the `issue` of the server detail; a detail with constraints only
-  falls back to the constraint texts joined with `, `.
+- The `Issue` of a `FieldIssue`, from a stream `connection.error` or a REST problem, is the `issue` of the
+  server detail; a detail with constraints only falls back to the constraint texts joined with `, `.
 
 ## v2.0.0 (2026-11-29)
 

@@ -190,7 +190,7 @@ func (c Config) withDefaults() (Config, error) {
 	}
 	c.Logger = c.Logger.With(slog.String("logger", "finlight"))
 	if dedupeCapped > 0 {
-		c.Logger.Warn(fmt.Sprintf("finlight: DedupeCacheSize %d is above the maximum; using %d", dedupeCapped, DedupeCacheSize))
+		c.Logger.Warn("finlight: DedupeCacheSize is above the maximum; capped", "dedupeCacheSize", dedupeCapped, "max", DedupeCacheSize)
 	}
 	if c.Clock == nil {
 		c.Clock = systemClock{}
