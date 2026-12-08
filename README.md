@@ -169,7 +169,7 @@ Some keys depend on your plan or on `include`. They have up to three states:
 includeUpdates := true
 s, err := client.Stream(ctx, finlight.StreamParams{
 	Query:          "ticker:NVDA",
-	Language:       "en",
+	Languages:      []string{"en"},
 	Include:        []finlight.IncludeBlock{finlight.IncludeBlockCompanies, finlight.IncludeBlockEvents},
 	IncludeUpdates: &includeUpdates,
 }, &finlight.StreamOptions{
@@ -194,13 +194,23 @@ for ev, err := range s.Events() {
   include, no content, sentiment, companies or events.
 - `SourceTypes` and `ExcludeSourceTypes` filter both streams by source type, as in a search. An unknown
   value ends the stream with a terminal `*APIError` (`APIKind` `validation_failed`, `AllowedValues` set).
+- `StreamParams` takes the same 19 filters as `SearchParams` (`Languages` is a list, `HasContent` replaces
+  `ExcludeEmptyContent`); `RawStreamParams` takes the six that need no enrichment: `Query`, `Sources`,
+  `ExcludeSources`, `SourceTypes`, `ExcludeSourceTypes` and `Languages`. As in a search, a nil slice or
+  pointer is not set and `false`, `0` and `[]` are sent as you set them; an empty `Languages` and a
+  `MinRelevance` outside 0 to 1 fail locally. `ClientNonce` is optional: set, it goes out on every
+  connection of the stream, otherwise the SDK sends its own per connection.
+- Each item carries the frame metadata: `ev.EventID`, `ev.OccurredAt`, `ev.PayloadVersion` and, for an
+  update, `ev.ChangedFields`. Each is nil when the frame does not have it.
 - Hooks in `StreamOptions`: `OnAdmitted(AdmittedInfo)`, `OnReconnect(ReconnectInfo)` after every new
   connection but the first, `OnError(finlight.Error)` for problems that do not end the stream, and
   `OnQuotaWait(QuotaWaitInfo)`. Hooks run one at a time, in order, on their own goroutine: a slow hook
   never delays pings or pongs. State shared with the loop needs a lock. A hook may call `s.Close()`. A panic in a hook is recovered and logged and
   never stops the stream.
 - The stream pings every 25 s, reconnects when no pong came for 60 s, and opens a fresh connection
-  after 115 minutes. After each reconnect it sends the same subscribe and drops duplicates. The wait
+  after 115 minutes. After each reconnect it sends the same subscribe and drops frames whose `EventID` it
+  has seen on this stream (the last `finlight.DedupeCacheSize`, 10,000, oldest out first; a frame without
+  an `eventId` is delivered). Two streams never share this memory. The wait
   before a reconnect grows (1 s up to 30 s) until a connection delivers an article or a pong.
 - It never backfills. `ReconnectInfo.LastSeenAt` is the latest `availableAt` (raw: `firstSeenAt`) you saw.
   Fill gaps with `Articles.SearchAll` with `From: *info.LastSeenAt, OrderBy: finlight.OrderByAvailableAt`
@@ -337,7 +347,7 @@ be turned off, use a negative number (`MaxRetries`) or the `Disable...` field.
 | `DisableQuotaReconnect` | false | end the stream instead of waiting for the monthly WebSocket quota |
 | `QuotaReconnectInterval` | 1 h | wait between quota attempts |
 | `SearchFailedThreshold` | 5 | `SEARCH_FAILED` in a row before `OnError` |
-| `DedupeCacheSize` | 1000 | remembered deliveries per stream |
+| `DedupeCacheSize` | 10000 | remembered `eventId`s per stream; the maximum, a larger value is capped with a warning; negative turns it off |
 | `MaxMessageBytes` | 32 MiB | size limit of a stream message (at least 16 MiB) |
 | `ConnectTimeout` | 30 s | WebSocket handshake |
 | `Logger` | silent | a `*slog.Logger` |

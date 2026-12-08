@@ -3,7 +3,6 @@ package finlight
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -27,6 +26,13 @@ type StreamEvent struct {
 	Kind  StreamEventKind
 	Event StreamEventName // the wire event name (open)
 	Data  *Article
+
+	// The frame metadata. Each is nil when the frame did not carry the key or
+	// the value had another type.
+	EventID        *string  // unique per event; the key of the stream's dedupe
+	OccurredAt     *string  // as sent, an ISO 8601 UTC string
+	PayloadVersion *int     // 3
+	ChangedFields  []string // article.updated: the fields that changed
 
 	raw json.RawMessage
 }
@@ -84,7 +90,8 @@ type StreamOptions struct {
 }
 
 // Stream is a live article stream. It reconnects on its own (watchdog,
-// rotation before the 2 h limit, backoff) and drops duplicate deliveries. It
+// rotation before the 2 h limit, backoff) and drops duplicate deliveries by
+// eventId (the last Config.DedupeCacheSize ids of this stream). It
 // can be iterated once with Events. Stop it by cancelling its context,
 // breaking out of the loop or calling Close.
 type Stream struct {
@@ -285,7 +292,7 @@ func (s *Stream) run(ctx context.Context) {
 	defer close(s.done)
 	defer s.hq.finish()
 	cfg := s.c.cfg
-	dd := newDedupe(cfg.DedupeCacheSize)
+	dd := newEventIDCache(cfg.DedupeCacheSize)
 	var (
 		reason       ReconnectReason
 		delay        time.Duration
@@ -522,11 +529,14 @@ func (s *Stream) newNonce() string {
 }
 
 // subscribeFrame builds the subscribe from the fixed key list of the params
-// plus payloadVersion (the JSON integer 3) and a clientNonce per connection.
+// plus payloadVersion (the JSON integer 3) and the clientNonce: the caller's
+// own on every connection, else one of the SDK's per connection.
 func (s *Stream) subscribeFrame() []byte {
 	m := maps.Clone(s.sub)
 	m["payloadVersion"] = PayloadVersion
-	m["clientNonce"] = s.newNonce()
+	if _, ok := m["clientNonce"]; !ok {
+		m["clientNonce"] = s.newNonce()
+	}
 	data, _ := json.Marshal(m)
 	return data
 }
@@ -542,7 +552,7 @@ func writeText(conn *websocket.Conn, data []byte) error {
 // session runs one connection until it ends and says what to do next. The
 // reader and writers use their own contexts, so that a cancelled stream still
 // closes its socket with 1000 instead of dropping it.
-func (s *Stream) session(ctx context.Context, conn *websocket.Conn, subscribed bool, dd *dedupe, searchFails *int) outcome {
+func (s *Stream) session(ctx context.Context, conn *websocket.Conn, subscribed bool, dd *eventIDCache, searchFails *int) outcome {
 	cfg := s.c.cfg
 	clock := cfg.Clock
 	closed := false
@@ -680,17 +690,18 @@ func (s *Stream) session(ctx context.Context, conn *websocket.Conn, subscribed b
 
 // handleFrame processes one frame. Control frames are handled here, before any
 // user code runs; articles go to the queue. done=true ends the connection.
-func (s *Stream) handleFrame(data []byte, dd *dedupe, searchFails *int, admitted, healthy *bool, watchdog *Timer) (outcome, bool) {
+func (s *Stream) handleFrame(data []byte, dd *eventIDCache, searchFails *int, admitted, healthy *bool, watchdog *Timer) (outcome, bool) {
 	cfg := s.c.cfg
 	f := decodeFrame(data)
 	switch f.kind {
 	case frameArticle:
 		*searchFails = 0
 		*healthy = true
-		key := dedupeKey(f.event, f.article.ID, f.dataRaw)
-		if dd.seen(key) {
-			id := f.article.ID
-			s.debug("duplicate delivery dropped", "event", string(f.event), "id", id)
+		// The article decoded, so a broken one never takes an eventId. A frame
+		// without eventId is delivered without dedupe.
+		if f.meta.EventID != nil && !dd.add(*f.meta.EventID) {
+			id := *f.meta.EventID
+			s.debug("duplicate delivery dropped", "event", string(f.event), "eventId", id)
 			s.hook(func() {
 				if s.hooks.onDuplicate != nil {
 					s.hooks.onDuplicate(id)
@@ -712,7 +723,10 @@ func (s *Stream) handleFrame(data []byte, dd *dedupe, searchFails *int, admitted
 			s.lastSeenAt = &v
 			s.mu.Unlock()
 		}
-		s.q.push(StreamEvent{Kind: kind, Event: f.event, Data: f.article, raw: f.raw})
+		s.q.push(StreamEvent{
+			Kind: kind, Event: f.event, Data: f.article, raw: f.raw,
+			EventID: f.meta.EventID, OccurredAt: f.meta.OccurredAt, PayloadVersion: f.meta.PayloadVersion, ChangedFields: f.meta.ChangedFields,
+		})
 	case frameAdmitted:
 		*admitted = true
 		info := f.admitted
@@ -780,37 +794,6 @@ func (s *Stream) handleFrame(data []byte, dd *dedupe, searchFails *int, admitted
 		}
 	}
 	return outcome{}, false
-}
-
-// ---- dedupe ----
-
-// dedupe is a bounded set of recent (event, data.id, sha256(data)) keys. It
-// belongs to one stream and survives its reconnects and rotations.
-type dedupe struct {
-	size  int
-	order []string
-	set   map[string]struct{}
-}
-
-func newDedupe(size int) *dedupe { return &dedupe{size: size, set: map[string]struct{}{}} }
-
-func dedupeKey(event StreamEventName, id string, data json.RawMessage) string {
-	h := sha256.Sum256(data)
-	return string(event) + "\x00" + id + "\x00" + hex.EncodeToString(h[:])
-}
-
-// seen reports whether key was seen before and records it.
-func (d *dedupe) seen(key string) bool {
-	if _, ok := d.set[key]; ok {
-		return true
-	}
-	d.set[key] = struct{}{}
-	d.order = append(d.order, key)
-	if len(d.order) > d.size {
-		delete(d.set, d.order[0])
-		d.order = d.order[1:]
-	}
-	return false
 }
 
 // ---- queue ----

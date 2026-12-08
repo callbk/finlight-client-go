@@ -454,13 +454,24 @@ func checkExpect(t *testing.T, st *sessionState, step, next map[string]any) {
 			if id := str(step["id"]); id != "" && it.Data.ID != id {
 				t.Errorf("id = %s, want %s", it.Data.ID, id)
 			}
+			if id := str(step["eventId"]); id != "" && (it.EventID == nil || *it.EventID != id) {
+				t.Errorf("eventId = %v, want %s", it.EventID, id)
+			}
 		})
 	case "duplicateDropped":
 		waitFor(t, "a dropped duplicate", func() bool { return p.count(func() int { return len(p.duplicates) }) > c.duplicates })
-		if id := str(step["id"]); id != "" && p.duplicates[c.duplicates] != id {
-			t.Errorf("duplicate id = %s", p.duplicates[c.duplicates])
+		// The hook reports the eventId, and a dropped frame adds no item.
+		if id := str(step["eventId"]); id != "" && p.duplicates[c.duplicates] != id {
+			t.Errorf("duplicate eventId = %s, want %s", p.duplicates[c.duplicates], id)
 		}
 		c.duplicates++
+		p.with(func() {
+			for _, it := range p.items[c.items:] {
+				if it.Kind != StreamEventKindOther {
+					t.Errorf("an item arrived after the dropped duplicate: %s", it.Data.ID)
+				}
+			}
+		})
 	case "liveness":
 		waitFor(t, "a pong refreshing the watchdog", func() bool { return p.count(func() int { return p.pongs }) > c.pongs })
 		p.with(func() {

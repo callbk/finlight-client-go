@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -362,6 +363,19 @@ func parseFieldIssues(raw json.RawMessage) []FieldIssue {
 			if json.Unmarshal(c, &m) == nil {
 				fi.Constraints = m
 			}
+		}
+		if fi.Issue == "" && len(fi.Constraints) > 0 {
+			// An older stream error has constraints only: join their texts.
+			keys := make([]string, 0, len(fi.Constraints))
+			for k := range fi.Constraints {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			texts := make([]string, len(keys))
+			for i, k := range keys {
+				texts[i] = fi.Constraints[k]
+			}
+			fi.Issue = strings.Join(texts, ", ")
 		}
 		out = append(out, fi)
 	}

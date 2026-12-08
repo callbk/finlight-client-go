@@ -1,6 +1,6 @@
 # Conformance cases and their tests
 
-Contract kit 3.0.0-rc.6 (`testdata/conformance/`). Every case of `conformance.md` runs as its own
+Contract kit 3.1.0-rc.2 (`testdata/conformance/`). Every case of `conformance.md` runs as its own
 subtest of `TestConformance`; a case without a test fails that test. The W cases run in the `webhook`
 package, all others in the root package. D-10 runs one subtest per matrix sub-case (256).
 
@@ -114,3 +114,8 @@ Run one case: `go test -run 'TestConformance/S-16' .` (or `./webhook` for W case
 | S-27 | connection.preempted, reason quota_exceeded, with quotaReconnect turned off | `conformance_stream_test.go` | `.` `TestConformance/S-27_connection.preempted,_reason_quota_exceeded,_with_quotaReconnect_turned_off` |
 | S-28 | Dial refused: WebSocket quota exhausted, with quotaReconnect turned off | `conformance_stream_test.go` | `.` `TestConformance/S-28_Dial_refused:_WebSocket_quota_exhausted,_with_quotaReconnect_turned_off` |
 | S-29 | VALIDATION_FAILED for an unknown sourceTypes value | `conformance_stream_test.go` | `.` `TestConformance/S-29_VALIDATION_FAILED_for_an_unknown_sourceTypes_value` |
+| S-30 | VALIDATION_FAILED for the v2 name language | `conformance_stream_test.go` | `.` `TestConformance/S-30_VALIDATION_FAILED_for_the_v2_name_language` |
+| S-31 | VALIDATION_FAILED for a REST-only key on a stream | `conformance_stream_test.go` | `.` `TestConformance/S-31_VALIDATION_FAILED_for_a_REST-only_key_on_a_stream` |
+| S-32 | VALIDATION_FAILED for a query that does not parse | `conformance_stream_test.go` | `.` `TestConformance/S-32_VALIDATION_FAILED_for_a_query_that_does_not_parse` |
+| S-33 | Rotation: the replayed initial push carries the eventId of the live article.created | `conformance_stream_test.go` | `.` `TestConformance/S-33_Rotation:_the_replayed_initial_push_carries_the_eventId_of_the_live_article.created` |
+| S-34 | Two article.updated frames with identical data and different occurredAt | `conformance_stream_test.go` | `.` `TestConformance/S-34_Two_article.updated_frames_with_identical_data_and_different_occurredAt` |

@@ -84,6 +84,16 @@ var (
 	// The SDK does not check sourceTypes locally, so the unknown value reaches
 	// the server and comes back as a terminal VALIDATION_FAILED.
 	_ = session("S-29", "validation-failed-source-type.json", sessionOptions{after: sourceTypeIssue})
+	// S-30 and S-31 script keys the SDK never sends: StreamParams has no
+	// language and no limit field (TestStreamParamsHaveNoRestOrV2Keys). The
+	// session checks the server answer: terminal, field and issue as sent.
+	_ = session("S-30", "validation-failed-renamed-field.json", sessionOptions{forbidden: []string{"language"},
+		after: issueIs("language", "renamed to languages")})
+	_ = session("S-31", "validation-failed-unknown-field.json", sessionOptions{forbidden: []string{"limit"},
+		after: issueIs("limit", "not available on a stream")})
+	_ = session("S-32", "validation-failed-bad-query.json", sessionOptions{after: issueIs("badQuery", "Unexpected end of input")})
+	_ = session("S-33", "rotation-replay-dropped.json", sessionOptions{})
+	_ = session("S-34", "updates-same-payload.json", sessionOptions{})
 )
 
 // sourceTypeIssue: the field issue names sourceTypes and carries allowedValues.
@@ -98,6 +108,23 @@ func sourceTypeIssue(t *testing.T, s *sessionState) {
 			t.Errorf("field issue = %+v", fi)
 		}
 	})
+}
+
+// issueIs: the terminal error has exactly one field issue with this field,
+// this issue text and the constraints {field: issue}.
+func issueIs(field, issue string) func(t *testing.T, s *sessionState) {
+	return func(t *testing.T, s *sessionState) {
+		s.p.with(func() {
+			var ae *APIError
+			if !errors.As(s.p.terminal, &ae) || ae.APIKind != APIKindValidationFailed || len(ae.Errors) != 1 {
+				t.Fatalf("terminal = %v", s.p.terminal)
+			}
+			fi := ae.Errors[0]
+			if fi.Field != field || fi.Issue != issue || len(fi.Constraints) != 1 || fi.Constraints[field] != issue {
+				t.Errorf("field issue = %+v", fi)
+			}
+		})
+	}
 }
 
 // searchFailedSurfaces: SEARCH_FAILED reaches onError only after 5 in a row.

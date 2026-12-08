@@ -1,5 +1,48 @@
 # Changelog
 
+## v2.1.0 (unreleased)
+
+The stream takes the same filters as search. Only the renamed stream filters break; everything else is
+additive. The module path stays `github.com/callbk/finlight-client-go/v2`.
+
+Contract kit: 3.1.0-rc.2.
+
+### Breaking
+
+- `StreamParams` and `RawStreamParams`: `Language` (one string) is now `Languages` (a `[]string`; `["en"]`
+  by default on the server, several languages are delivered live).
+- `StreamParams` only: `ExcludeEmptyContent` is now `HasContent`. `RawStreamParams` never had
+  `ExcludeEmptyContent` and takes no `HasContent` (raw is delivered before tagging).
+- Why a minor release: since the server update for this release, the v3 stream rejects the old names with
+  `VALIDATION_FAILED` (no aliases), so code with the old names fails at runtime on any SDK version. In Go
+  the old names now fail at compile time instead, and the fix is the rename.
+
+### Added
+
+- `StreamParams` takes the same 19 filters as `SearchParams`: `Languages`, `HasContent`, `Roles`,
+  `MinRelevance`, `Sectors`, `CompanyCountries`, `Exchanges`, `EventTypes`, `EventDirections` and
+  `MinImportance` are new on the stream. `RawStreamParams` takes the six that need no enrichment (`Query`,
+  `Sources`, `ExcludeSources`, `SourceTypes`, `ExcludeSourceTypes`, `Languages`). One internal filter type
+  checks and writes them for the search and both streams.
+- `StreamParams.ClientNonce` and `RawStreamParams.ClientNonce`: set, the value goes out on every connection
+  of the stream; unset, the SDK sends its own per connection as before.
+- Frame metadata on `StreamEvent`: `EventID`, `OccurredAt`, `PayloadVersion` and `ChangedFields` (each nil
+  when the frame does not have it).
+- `finlight.DedupeCacheSize` (10000), the number of `eventId`s a stream remembers.
+
+### Changed
+
+- Duplicate frames are dropped by `eventId` (it was a hash of event, article id and data): one cache per
+  stream, kept across reconnects and rotations, never shared between streams, oldest out first. A frame
+  without an `eventId` is delivered without dedupe. A dropped duplicate is logged at debug level
+  (`duplicate delivery dropped`, with `event` and `eventId`).
+- `Config.DedupeCacheSize` defaults to 10000 (was 1000) and is capped at 10000 with one warning in the log.
+  A negative value turns the dedupe off (0 still means the default, as for every `Config` field).
+- `Languages: []string{}` and a `MinRelevance` outside 0 to 1 are rejected locally on `Stream` and
+  `RawStream` too, as `Articles.Search` already did.
+- The `Issue` of a `FieldIssue`, from a stream `connection.error` or a REST problem, is the `issue` of the
+  server detail; a detail with constraints only falls back to the constraint texts joined with `, `.
+
 ## v2.0.0 (2026-11-29)
 
 **Breaking release.** The module path is now `github.com/callbk/finlight-client-go/v2`, and v2.0.0

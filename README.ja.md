@@ -170,7 +170,7 @@ sources, err := client.Sources.List(ctx)
 includeUpdates := true
 s, err := client.Stream(ctx, finlight.StreamParams{
 	Query:          "ticker:NVDA",
-	Language:       "en",
+	Languages:      []string{"en"},
 	Include:        []finlight.IncludeBlock{finlight.IncludeBlockCompanies, finlight.IncludeBlockEvents},
 	IncludeUpdates: &includeUpdates,
 }, &finlight.StreamOptions{
@@ -195,13 +195,21 @@ for ev, err := range s.Events() {
   include はなく、content、sentiment、companies、events もありません。
 - `SourceTypes` と `ExcludeSourceTypes` は検索と同じく、両方のストリームをソースの種別で絞り込みます。未知の値は
   致命的な `*APIError`（`APIKind` は `validation_failed`、`AllowedValues` あり）でストリームを終了させます。
+- `StreamParams` は `SearchParams` と同じ 19 個のフィルターを受け取ります（`Languages` はリスト、`HasContent` が
+  `ExcludeEmptyContent` に代わります）。`RawStreamParams` が受け取るのは、エンリッチ不要の 6 個だけです：
+  `Query`、`Sources`、`ExcludeSources`、`SourceTypes`、`ExcludeSourceTypes`、`Languages`。検索と同じく、nil のスライスや
+  ポインタは未設定で、`false`、`0`、`[]` は設定どおりに送られます。空の `Languages` と 0 から 1 の範囲外の
+  `MinRelevance` はローカルでエラーになります。`ClientNonce` は任意です：設定するとストリームのすべての接続で
+  送られ、設定しなければ SDK が接続ごとに独自の値を送ります。
+- 各アイテムにはフレームのメタデータがあります：`ev.EventID`、`ev.OccurredAt`、`ev.PayloadVersion`、更新では
+  `ev.ChangedFields`。フレームに無い場合は nil です。
 - `StreamOptions` のフック：`OnAdmitted(AdmittedInfo)`、最初以外の新しい接続ごとの
   `OnReconnect(ReconnectInfo)`、ストリームを終了させない問題の `OnError(finlight.Error)`、
   `OnQuotaWait(QuotaWaitInfo)`。フックは専用の goroutine で順番に 1 つずつ実行されるため、遅いフックが
   ping や pong を遅らせることはありません。ループと共有する状態にはロックが必要です。フックから `s.Close()` を
   呼べます。フック内の panic は回復されてログに記録され、ストリームは止まりません。
 - ストリームは 25 秒ごとに ping を送り、60 秒間 pong がなければ再接続し、115 分後に新しい接続を開きます。
-  再接続のたびに同じ subscribe を送り、重複を破棄します。再接続までの待ち時間は、接続が記事か pong を
+  再接続のたびに同じ subscribe を送り、このストリームで既に見た `EventID` のフレームを破棄します（直近の `finlight.DedupeCacheSize` 件、つまり 10,000 件、古いものから忘れます。`eventId` の無いフレームはそのまま配信されます）。2 つのストリームがこの記憶を共有することはありません。再接続までの待ち時間は、接続が記事か pong を
   届けるまで伸びていきます（1 秒から 30 秒）。
 - 自動での取り戻しは行いません。`ReconnectInfo.LastSeenAt` は最後に見た `availableAt`（raw：`firstSeenAt`）
   です。欠落分は `Articles.SearchAll` に `From: *info.LastSeenAt, OrderBy: finlight.OrderByAvailableAt`
@@ -335,7 +343,7 @@ client, err := finlight.NewClient(finlight.Config{
 | `DisableQuotaReconnect` | false | 月間 WebSocket クォータを待たずにストリームを終了 |
 | `QuotaReconnectInterval` | 1 時間 | クォータ再試行の間隔 |
 | `SearchFailedThreshold` | 5 | `OnError` までの連続 `SEARCH_FAILED` 回数 |
-| `DedupeCacheSize` | 1000 | ストリームごとに記憶する配信数 |
+| `DedupeCacheSize` | 10000 | ストリームごとに記憶する `eventId` の数。上限であり、これより大きい値は警告付きで切り詰められます。負の値で無効 |
 | `MaxMessageBytes` | 32 MiB | ストリームメッセージのサイズ上限（最低 16 MiB） |
 | `ConnectTimeout` | 30 秒 | WebSocket ハンドシェイク |
 | `Logger` | 出力なし | `*slog.Logger` |
